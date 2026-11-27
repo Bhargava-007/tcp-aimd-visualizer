@@ -18,3 +18,5 @@ __pycache__/
 
 # Temporary experiment outputs (keep results/raw/*.csv and results/figures/ trackable)
 results/raw/*.tmp
+*.pcap
+*.pcapng
