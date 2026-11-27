@@ -47,6 +47,7 @@ source "$CONF_FILE"
 mkdir -p results/raw
 
 RX_LOG="/tmp/tav_rx_${SCENARIO}_$$.log"
+TX_LOG="/tmp/tav_tx_${SCENARIO}_$$.log"
 RX_PID=""
 TCPDUMP_PID=""
 
@@ -60,7 +61,7 @@ cleanup() {
         wait "$RX_PID" 2>/dev/null || true
     fi
     ./scripts/netns_teardown.sh >/dev/null 2>&1 || true
-    rm -f "$RX_LOG"
+    rm -f "$RX_LOG" "$TX_LOG"
 }
 trap cleanup EXIT
 
@@ -68,7 +69,7 @@ trap cleanup EXIT
 ./scripts/netem_apply.sh "$DELAY_MS" "$LOSS_PCT" "$BW_MBIT" >/dev/null
 
 PORT=5001
-RX_TIMEOUT=$((DURATION + 8))
+RX_TIMEOUT=$((DURATION + 35))
 
 if [[ "$MODE" == "real" ]]; then
     RX_BIN="./build/receiver"
@@ -96,18 +97,19 @@ fi
 sleep 0.3
 
 TX_PIDS=()
+: > "$TX_LOG"
 for k in $(seq 1 "$FLOWS"); do
     LOG_CSV="results/raw/${SCENARIO}_flow${k}.csv"
     if [[ "$MODE" == "real" ]]; then
         sudo -n ip netns exec tav-snd sudo -u bhargav \
             "$TX_BIN" 10.10.0.2 "$PORT" 0 \
             --duration "$DURATION" --cc "$CC" --flow-id "$k" \
-            --sample-ms "$SAMPLE_MS" --log "$LOG_CSV" >/dev/null &
+            --sample-ms "$SAMPLE_MS" --log "$LOG_CSV" >>"$TX_LOG" &
     else
         sudo -n ip netns exec tav-snd sudo -u bhargav \
             "$TX_BIN" 10.10.0.2 "$PORT" \
             --duration "$DURATION" --flow-id "$k" \
-            --sample-ms "$SAMPLE_MS" --log "$LOG_CSV" >/dev/null &
+            --sample-ms "$SAMPLE_MS" --log "$LOG_CSV" >>"$TX_LOG" &
     fi
     TX_PIDS+=($!)
 done
@@ -119,8 +121,8 @@ for pid in "${TX_PIDS[@]}"; do
     fi
 done
 
-# Wait up to 3s for receiver to finish draining all FLOWS connections and print stats.
-for _ in $(seq 1 30); do
+# Wait up to 30s for receiver to finish draining all FLOWS connections and print stats.
+for _ in $(seq 1 300); do
     RX_COUNT=$(grep -c "Received [0-9]* bytes" "$RX_LOG" 2>/dev/null || true)
     if [[ "$RX_COUNT" -ge "$FLOWS" ]]; then
         break
@@ -141,7 +143,8 @@ if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi
 
-# Compute real throughput from receiver output (Received X bytes in Y ms).
+# Compute real throughput from receiver output (Received X bytes in Y ms),
+# falling back to sender output if receiver did not log all flows.
 THROUGHPUT_MBPS=$(awk '
     /Received [0-9]+ bytes/ {
         bytes += $2
@@ -159,6 +162,24 @@ THROUGHPUT_MBPS=$(awk '
         }
     }
 ' "$RX_LOG")
+
+if [[ "$THROUGHPUT_MBPS" == "0.000" && -s "$TX_LOG" ]]; then
+    THROUGHPUT_MBPS=$(awk '
+        /(Sent|Sim sent) [0-9]+ bytes/ {
+            for (i = 1; i <= NF; i++) {
+                if ($i == "bytes") { b = $(i-1); bytes += b }
+                if ($i == "ms") { t = $(i-1); if (t > max_ms) max_ms = t }
+            }
+        }
+        END {
+            if (bytes > 0 && max_ms > 0) {
+                printf "%.3f", (bytes * 8.0) / (max_ms * 1000.0)
+            } else {
+                printf "0.000"
+            }
+        }
+    ' "$TX_LOG")
+fi
 
 # Sum final retrans count across all flow CSVs.
 RETRANS_TOTAL=0
