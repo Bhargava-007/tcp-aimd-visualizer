@@ -108,6 +108,17 @@ static void send_segment(int fd, uint32_t seq, uint32_t flow_id, uint32_t len) {
     }
 }
 
+static void add_ms_to_ts(struct timespec *dst, const struct timespec *src,
+                         double ms) {
+    long add_ns = (long)(ms * 1e6);
+    dst->tv_sec = src->tv_sec + (add_ns / 1000000000L);
+    dst->tv_nsec = src->tv_nsec + (add_ns % 1000000000L);
+    if (dst->tv_nsec >= 1000000000L) {
+        dst->tv_sec += 1;
+        dst->tv_nsec -= 1000000000L;
+    }
+}
+
 static void log_aimd(uint32_t flow_id, const struct aimd_state *st,
                      double srtt_ms, uint32_t retrans, const char *event) {
     uint32_t cwnd_segs = (uint32_t)floor(st->cwnd);
@@ -165,10 +176,11 @@ int main(int argc, char *argv[]) {
     struct seg_meta ring[SIM_RING_SIZE];
     memset(ring, 0, sizeof(ring));
 
-    struct timespec start_ts, last_sample_ts, rto_start_ts;
+    struct timespec start_ts, last_sample_ts, rto_start_ts, next_send_ts;
     time_now_monotonic(&start_ts);
     last_sample_ts = start_ts;
     rto_start_ts = start_ts;
+    next_send_ts = start_ts;
 
     uint32_t base_seq = 0;
     uint32_t next_seq = 0;
@@ -203,6 +215,9 @@ int main(int argc, char *argv[]) {
         }
 
         while ((next_seq - base_seq) < win_segs) {
+            if (have_rtt && time_diff_ms(&next_send_ts, &now) < 0.0) {
+                break;
+            }
             send_segment(fd, next_seq, flow_id, SIM_MSS);
             struct seg_meta *m = &ring[next_seq % SIM_RING_SIZE];
             m->seq = next_seq;
@@ -213,9 +228,19 @@ int main(int argc, char *argv[]) {
                 rto_start_ts = now;
             }
             next_seq++;
+            if (have_rtt) {
+                double gap_ms = (srtt_ms / (double)win_segs) * 0.9;
+                if (gap_ms > 5.0) {
+                    gap_ms = 5.0;
+                }
+                add_ms_to_ts(&next_send_ts, &now, gap_ms);
+            }
         }
 
         int poll_ms = (int)(sample_ms < 10U ? sample_ms : 10U);
+        if ((next_seq - base_seq) < win_segs && have_rtt) {
+            poll_ms = 1;
+        }
         struct pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
         int prc = poll(&pfd, 1, poll_ms);
         if (prc < 0) {
