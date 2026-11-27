@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #define SEND_BUF_SIZE (64 * 1024)
@@ -15,8 +16,9 @@
 
 static void print_usage(const char *prog) {
     fprintf(stderr,
-            "Usage: %s <host> <port> <bytes> [--cc reno|cubic] "
-            "[--flow-id N] [--log <path>] [--sample-ms N]\n",
+            "Usage: %s <host> <port> <bytes> [--duration S] "
+            "[--cc reno|cubic] [--flow-id N] [--log <path>] "
+            "[--sample-ms N]\n",
             prog);
 }
 
@@ -35,6 +37,8 @@ int main(int argc, char *argv[]) {
     uint64_t flow_id = 1;
     const char *log_path = NULL;
     uint32_t sample_ms = DEFAULT_SAMPLE_MS;
+    double duration_s = 0.0;
+    int use_duration = 0;
 
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "--cc") == 0) {
@@ -68,6 +72,14 @@ int main(int argc, char *argv[]) {
             }
             sample_ms = (uint32_t)parse_uint64_range(argv[++i], 1, 60000,
                                                      "sample-ms");
+        } else if (strcmp(argv[i], "--duration") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return EXIT_FAILURE;
+            }
+            duration_s = (double)parse_uint64_range(argv[++i], 1, 86400,
+                                                    "duration");
+            use_duration = 1;
         } else {
             fprintf(stderr, "Unknown argument: '%s'\n", argv[i]);
             print_usage(argv[0]);
@@ -90,12 +102,29 @@ int main(int argc, char *argv[]) {
     }
     memset(buf, 'A', SEND_BUF_SIZE);
 
-    uint64_t remaining = total_bytes;
-    while (remaining > 0) {
-        size_t chunk = remaining > SEND_BUF_SIZE ? SEND_BUF_SIZE
-                                                 : (size_t)remaining;
-        net_send_all(fd, buf, chunk);
-        remaining -= chunk;
+    struct timespec t_start, t_now;
+    time_now_monotonic(&t_start);
+
+    uint64_t bytes_sent = 0;
+    if (use_duration) {
+        double limit_ms = duration_s * 1000.0;
+        for (;;) {
+            time_now_monotonic(&t_now);
+            if (time_diff_ms(&t_start, &t_now) >= limit_ms) {
+                break;
+            }
+            net_send_all(fd, buf, SEND_BUF_SIZE);
+            bytes_sent += SEND_BUF_SIZE;
+        }
+    } else {
+        uint64_t remaining = total_bytes;
+        while (remaining > 0) {
+            size_t chunk = remaining > SEND_BUF_SIZE ? SEND_BUF_SIZE
+                                                     : (size_t)remaining;
+            net_send_all(fd, buf, chunk);
+            bytes_sent += chunk;
+            remaining -= chunk;
+        }
     }
 
     free(buf);
@@ -110,8 +139,11 @@ int main(int argc, char *argv[]) {
         die_errno("close");
     }
 
-    printf("Sent %llu bytes (flow_id=%llu, cc=%s)\n",
-           (unsigned long long)total_bytes,
+    time_now_monotonic(&t_now);
+    double elapsed_ms = time_diff_ms(&t_start, &t_now);
+    printf("Sent %llu bytes in %.3f ms (flow_id=%llu, cc=%s)\n",
+           (unsigned long long)bytes_sent,
+           elapsed_ms,
            (unsigned long long)flow_id,
            cc_algo ? cc_algo : "default");
     return EXIT_SUCCESS;
