@@ -23,9 +23,9 @@ m_d10_l5_bw50_f1_reno,10,5,50,1,reno,real,15,7.060,475,ok
 m_d50_l5_bw5_f1_reno,50,5,5,1,reno,real,15,1.599,113,ok
 m_d50_l5_bw10_f1_reno,50,5,10,1,reno,real,15,1.884,109,ok
 m_d50_l5_bw50_f1_reno,50,5,50,1,reno,real,15,1.244,98,ok
-m_d100_l5_bw5_f1_reno,100,5,5,1,reno,real,15,0.000,71,ok
+m_d100_l5_bw5_f1_reno,100,5,5,1,reno,real,15,0.705,59,ok
 m_d100_l5_bw10_f1_reno,100,5,10,1,reno,real,15,0.991,42,ok
-m_d100_l5_bw50_f1_reno,100,5,50,1,reno,real,15,0.000,60,ok
+m_d100_l5_bw50_f1_reno,100,5,50,1,reno,real,15,0.648,58,ok
 m_d50_l0_bw10_f2_reno,50,0,10,2,reno,real,30,9.563,0,ok
 m_d50_l1_bw10_f2_reno,50,1,10,2,reno,real,30,7.591,195,ok
 m_d50_l5_bw10_f2_reno,50,5,10,2,reno,real,30,2.730,414,ok
