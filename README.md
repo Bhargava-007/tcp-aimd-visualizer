@@ -1,68 +1,99 @@
 # TCP Congestion Control Visualization Using AIMD
 
-**CNNP Project 44** — Visualization and experimentation of TCP congestion control using Additive Increase Multiplicative Decrease (AIMD).
-
-## Description
-
-TBD
+**CNNP Project 44** — Real-time kernel `TCP_INFO` telemetry and a custom UDP AIMD simulator for visualizing TCP congestion control under emulated delay, loss, and bottleneck bandwidth.
 
 ## Requirements
 
-- GCC (`gcc`) with `-Wall -Wextra -O2 -g`
-- GNU Make (`make`)
-- Additional runtime/visualization dependencies: TBD
+- **Build & C toolchain:** `gcc` (C11), `make`, `pthread`, `libm`
+- **Network emulation & capture:** `iproute2` (`ip`, `tc`), `tcpdump`, `tshark`
+- **Visualization:** `python3`, `matplotlib`
 
-## Build
+Passwordless `sudo` is required only for `ip`, `tc`, `tcpdump`, and `modprobe` to manage the `tav-snd` and `tav-rcv` network namespaces.
 
-```bash
-make
-```
-
-To clean build artifacts:
+## Build & Test
 
 ```bash
-make clean
+make clean && make
+make test
 ```
 
-## Run / Usage
+## One-Command Demo
+
+Runs a 15-second TCP Reno transfer (`50 ms` RTT, `1%` loss, `10 Mbit/s` bottleneck) inside `tav-snd`/`tav-rcv` namespaces and generates `results/figures/demo_cwnd.png`:
 
 ```bash
 make run-demo
 ```
 
-Detailed usage: TBD
+## Running Experiments & Generating Figures
+
+- **Single scenario** (configs in `experiments/<name>.conf`):
+  ```bash
+  ./scripts/run_experiment.sh baseline
+  ./scripts/run_experiment.sh loss1 --pcap
+  ```
+- **Full 37-scenario matrix** (writes `results/raw/*.csv` and `results/summary.csv`):
+  ```bash
+  ./scripts/run_matrix.sh
+  ```
+- **Generate all plots** into `results/figures/`:
+  ```bash
+  ./scripts/make_figures.sh
+  ```
+- **Validate pcap vs. CSV retransmissions:**
+  ```bash
+  python3 scripts/validate_retrans.py \
+    --pcap results/raw/m_d50_l1_bw10_f1_reno.pcap \
+    --csv results/raw/m_d50_l1_bw10_f1_reno_flow1.csv \
+    --out results/validation.md
+  ```
 
 ## Results
 
-TBD
+### Selected Scenarios (`results/summary.csv`)
+
+| Scenario | Delay (ms) | Loss (%) | BW (Mbit/s) | Flows | CC | Mode | Throughput (Mbit/s) | Retrans |
+| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| `m_d50_l0_bw10_f1_reno` | 50 | 0 | 10 | 1 | reno | real | 9.540 | 0 |
+| `m_d50_l1_bw10_f1_reno` | 50 | 1 | 10 | 1 | reno | real | 3.789 | 53 |
+| `m_d50_l5_bw10_f1_reno` | 50 | 5 | 10 | 1 | reno | real | 1.884 | 109 |
+| `baseline_cubic` | 50 | 0 | 10 | 1 | cubic | real | 9.540 | 0 |
+| `sim_baseline` | 50 | 0 | 10 | 1 | reno | sim | 5.220 | 16 |
+| `sim_loss1` | 50 | 1 | 10 | 1 | reno | sim | 2.209 | 35 |
+| `sim_loss5` | 50 | 5 | 10 | 1 | reno | sim | 0.639 | 49 |
+| `m_d50_l0_bw10_f2_reno` | 50 | 0 | 10 | 2 | reno | real | 9.563 | 0 |
+| `m_d50_l0_bw10_f4_reno` | 50 | 0 | 10 | 4 | reno | real | 9.569 | 0 |
+
+### Key Figures
+
+- **Reno AIMD Sawtooth (1% Loss):** ![cwnd_loss1_reno](results/figures/cwnd_loss1_reno.png)
+- **Two Competing Flows & Jain's Fairness:** ![flows_2_loss0](results/figures/flows_2_loss0.png)
+- **Real Kernel Reno vs. UDP AIMD Simulator (1% Loss):** ![compare_real_vs_sim_loss1](results/figures/compare_real_vs_sim_loss1.png)
+- **Throughput vs. Packet Loss & RTT Matrix:** ![matrix_throughput_vs_loss](results/figures/matrix_throughput_vs_loss.png)
 
 ## Project Layout
 
 ```text
 .
-├── include/          # Header files
+├── include/          # C headers (util.h, logger.h, tcp_info.h, aimd.h)
 ├── src/
-│   ├── common/       # Shared utilities and protocol definitions
-│   ├── sender/       # Sender implementation
-│   └── receiver/     # Receiver implementation
-├── scripts/          # Helper and automation scripts
-├── viz/              # Visualization scripts
-├── experiments/      # Experiment configurations and runners
+│   ├── common/       # Socket helpers, monotonic clock, thread-safe CSV logger
+│   ├── sender/       # TCP sender, TCP_INFO sampler, pure AIMD state machine
+│   ├── receiver/     # Concurrent pthread TCP receiver
+│   └── sim/          # User-space UDP AIMD sender & receiver
+├── tests/            # AIMD unit tests (make test)
+├── scripts/          # netns/netem setup, experiment runner, matrix, validation
+├── experiments/      # 44 scenario .conf files
+├── viz/              # Matplotlib plotting scripts (+ optional live_plot.py)
 ├── results/
-│   ├── raw/          # Raw CSV experiment outputs
-│   └── figures/      # Generated plots and figures
-├── tests/            # Unit and integration tests
-├── docs/
-│   ├── report/       # Project report
-│   └── slides/       # Presentation slides
-└── Makefile
+│   ├── raw/          # Raw flow CSVs & summary.csv
+│   └── figures/      # Generated PNG figures
+└── docs/             # Design doc, project report, and slide outline
 ```
 
 ## Team
 
-- **Section:** 11
-- **Team:** 6
-- **Faculty:** Alekhya D
+- **Section:** 11 | **Team:** 6 | **Faculty:** Alekhya D
 
 | Name | Roll Number |
 | --- | --- |

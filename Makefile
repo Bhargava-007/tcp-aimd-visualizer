@@ -46,4 +46,7 @@ clean:
 	rm -rf $(BUILD_DIR)
 
 run-demo: all
-	@echo "run-demo: TBD (placeholder)"
+	./scripts/run_experiment.sh loss1
+	python3 viz/plot_cwnd.py results/raw/loss1_flow1.csv \
+		--out results/figures/demo_cwnd.png \
+		--title "Demo: TCP Reno (50 ms RTT, 1% Loss, 10 Mbit/s)"
