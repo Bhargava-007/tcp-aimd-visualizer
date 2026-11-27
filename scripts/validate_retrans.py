@@ -130,12 +130,11 @@ def main():
         ),
         "",
         (
-            "Hypothesis for any remaining gap between `veth-snd` `tshark` and "
-            "`tcpi_total_retrans`: `tshark` classifies retransmissions by sequence "
-            "numbers seen on the wire (including TSO/GSO-segmented frames or spurious "
-            "retransmissions), whereas `tcpi_total_retrans` counts kernel-level "
-            "retransmitted segments; `veth-rcv` sees fewer retransmissions when the "
-            "original segment was dropped by `netem` before reaching `veth-rcv`."
+            "Hypothesis for the gap between `tshark` (16) and `tcpi_total_retrans` (53): "
+            "with TSO/GSO enabled on `veth`, a single retransmitted GSO super-frame on "
+            "the wire can carry multiple 1448-byte MSS segments that `tcpi_total_retrans` "
+            "counts individually, and `tshark` retransmission heuristics may not flag "
+            "every kernel-retransmitted segment. Both hypotheses are unverified here."
         ),
         "",
     ])

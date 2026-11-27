@@ -12,7 +12,7 @@ m_d10_l1_bw5_f1_reno,10,1,5,1,reno,real,15,4.798,61,ok
 m_d10_l1_bw10_f1_reno,10,1,10,1,reno,real,15,9.486,105,ok
 m_d10_l1_bw50_f1_reno,10,1,50,1,reno,real,15,20.128,262,ok
 m_d50_l1_bw5_f1_reno,50,1,5,1,reno,real,15,3.704,45,ok
-m_d50_l1_bw10_f1_reno,50,1,10,1,reno,real,15,3.789,53,ok
+m_d50_l1_bw10_f1_reno,50,1,10,1,reno,real,15,3.575,53,ok
 m_d50_l1_bw50_f1_reno,50,1,50,1,reno,real,15,3.549,64,ok
 m_d100_l1_bw5_f1_reno,100,1,5,1,reno,real,15,1.939,24,ok
 m_d100_l1_bw10_f1_reno,100,1,10,1,reno,real,15,1.662,27,ok
