@@ -119,8 +119,14 @@ for pid in "${TX_PIDS[@]}"; do
     fi
 done
 
-# Give receiver a brief moment to flush final connection stats, then stop it.
-sleep 0.4
+# Wait up to 3s for receiver to finish draining all FLOWS connections and print stats.
+for _ in $(seq 1 30); do
+    RX_COUNT=$(grep -c "Received [0-9]* bytes" "$RX_LOG" 2>/dev/null || true)
+    if [[ "$RX_COUNT" -ge "$FLOWS" ]]; then
+        break
+    fi
+    sleep 0.1
+done
 if [[ -n "$TCPDUMP_PID" ]]; then
     sudo -n ip netns exec tav-rcv kill -INT "$TCPDUMP_PID" 2>/dev/null || true
     wait "$TCPDUMP_PID" 2>/dev/null || true
