@@ -10,6 +10,13 @@
 
 Passwordless `sudo` is required only for `ip`, `tc`, `tcpdump`, and `modprobe` to manage the `tav-snd` and `tav-rcv` network namespaces.
 
+## How It Works
+
+- **Two approaches:** (1) Real Linux kernel TCP (`reno` or `cubic` set via `setsockopt(TCP_CONGESTION)` before `connect()`) monitored every `20 ms` by a `pthread` `getsockopt(TCP_INFO)` sampler, and (2) a custom UDP AIMD simulator (`src/sender/aimd.c`, `src/sim/`) with cumulative ACKs, 3 dup-ACK fast retransmit, RTT-based packet pacing, and a `200 ms` min RTO.
+- **CSV telemetry:** Both modes emit `t_ms,flow_id,cwnd,cwnd_bytes,ssthresh,rtt_us,retrans,event` using `CLOCK_MONOTONIC` (`ssthresh=2147483647` means unset).
+- **Network emulation:** `tav-snd` (`10.10.0.1/24`) and `tav-rcv` (`10.10.0.2/24`) namespaces use symmetric RTT splitting (`delay_ms / 2` per direction), `tbf` shaping, and a `netem` packet limit bounded to ~1× BDP (min 45 packets) to avoid the default 1000-packet bufferbloat.
+- **Limitations:** `tshark` on both `veth` ends reports `16` retransmissions vs. `53` `tcpi_total_retrans` (unverified hypothesis: TSO/GSO super-frames and `tshark` heuristics); `sim_sender` attains `1.901` vs. kernel Reno `3.575 Mbit/s` under 1% loss (unverified hypothesis: SACK/PRR vs. 200 ms min RTO); WSL2 introduces sub-millisecond timer jitter.
+
 ## Build & Test
 
 ```bash
@@ -93,7 +100,7 @@ make run-demo
 │   ├── figures/      # Generated PNG figures
 │   ├── fairness.csv  # Computed Jain's fairness index per multi-flow run
 │   └── validation.md # Dual-veth pcap vs. CSV retransmission summary
-└── docs/             # Design doc, project report, and slide outline
+└── docs/             # College submission files (reports, slides, abstract), added by the team
 ```
 
 ## Team
