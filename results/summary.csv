@@ -32,7 +32,7 @@ m_d50_l5_bw10_f2_reno,50,5,10,2,reno,real,30,2.730,414,ok
 m_d50_l0_bw10_f4_reno,50,0,10,4,reno,real,30,9.569,0,ok
 m_d50_l1_bw10_f4_reno,50,1,10,4,reno,real,30,9.478,258,ok
 m_d50_l5_bw10_f4_reno,50,5,10,4,reno,real,30,5.188,829,ok
-sim_baseline,50,0,10,1,reno,sim,15,5.220,16,ok
-sim_loss1,50,1,10,1,reno,sim,15,2.209,35,ok
-sim_loss5,50,5,10,1,reno,sim,15,0.639,49,ok
+sim_baseline,50,0,10,1,reno,sim,15,9.016,0,ok
+sim_loss1,50,1,10,1,reno,sim,15,1.901,38,ok
+sim_loss5,50,5,10,1,reno,sim,15,0.750,50,ok
 baseline_cubic,50,0,10,1,cubic,real,15,9.540,0,ok
