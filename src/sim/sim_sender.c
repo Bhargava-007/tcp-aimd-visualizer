@@ -251,7 +251,7 @@ int main(int argc, char *argv[]) {
                     rwnd_segs = 1;
                 }
 
-                if (ack_seq > base_seq && ack_seq <= next_seq) {
+                if (ack_seq > base_seq) {
                     uint32_t newly_acked = ack_seq - base_seq;
                     bytes_acked += (uint64_t)newly_acked * SIM_MSS;
 
@@ -283,6 +283,9 @@ int main(int argc, char *argv[]) {
                         aimd_on_ack(&st);
                     }
                     base_seq = ack_seq;
+                    if (next_seq < base_seq) {
+                        next_seq = base_seq;
+                    }
                     dup_acks = 0;
                     rto_start_ts = now;
                 } else if (ack_seq == base_seq && base_seq < next_seq) {
