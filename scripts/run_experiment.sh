@@ -49,12 +49,17 @@ mkdir -p results/raw
 RX_LOG="/tmp/tav_rx_${SCENARIO}_$$.log"
 TX_LOG="/tmp/tav_tx_${SCENARIO}_$$.log"
 RX_PID=""
-TCPDUMP_PID=""
+TCPDUMP_RCV_PID=""
+TCPDUMP_SND_PID=""
 
 cleanup() {
-    if [[ -n "$TCPDUMP_PID" ]]; then
-        sudo -n ip netns exec tav-rcv kill -INT "$TCPDUMP_PID" 2>/dev/null || true
-        wait "$TCPDUMP_PID" 2>/dev/null || true
+    if [[ -n "$TCPDUMP_SND_PID" ]]; then
+        sudo -n ip netns exec tav-snd kill -INT "$TCPDUMP_SND_PID" 2>/dev/null || true
+        wait "$TCPDUMP_SND_PID" 2>/dev/null || true
+    fi
+    if [[ -n "$TCPDUMP_RCV_PID" ]]; then
+        sudo -n ip netns exec tav-rcv kill -INT "$TCPDUMP_RCV_PID" 2>/dev/null || true
+        wait "$TCPDUMP_RCV_PID" 2>/dev/null || true
     fi
     if [[ -n "$RX_PID" ]]; then
         kill "$RX_PID" 2>/dev/null || true
@@ -87,11 +92,15 @@ timeout "$RX_TIMEOUT" sudo -n ip netns exec tav-rcv sudo -u bhargav \
 RX_PID=$!
 
 if [[ "$CAPTURE_PCAP" -eq 1 ]]; then
-    PCAP_PATH="results/raw/${SCENARIO}.pcap"
-    rm -f "$PCAP_PATH"
+    PCAP_SND_PATH="results/raw/${SCENARIO}_snd.pcap"
+    PCAP_RCV_PATH="results/raw/${SCENARIO}_rcv.pcap"
+    rm -f "$PCAP_SND_PATH" "$PCAP_RCV_PATH"
+    timeout "$RX_TIMEOUT" sudo -n ip netns exec tav-snd \
+        tcpdump -i veth-snd -nn -w "$PCAP_SND_PATH" -Z bhargav >/dev/null 2>&1 &
+    TCPDUMP_SND_PID=$!
     timeout "$RX_TIMEOUT" sudo -n ip netns exec tav-rcv \
-        tcpdump -i veth-rcv -nn -w "$PCAP_PATH" -Z bhargav >/dev/null 2>&1 &
-    TCPDUMP_PID=$!
+        tcpdump -i veth-rcv -nn -w "$PCAP_RCV_PATH" -Z bhargav >/dev/null 2>&1 &
+    TCPDUMP_RCV_PID=$!
 fi
 
 sleep 0.3
@@ -129,10 +138,15 @@ for _ in $(seq 1 300); do
     fi
     sleep 0.1
 done
-if [[ -n "$TCPDUMP_PID" ]]; then
-    sudo -n ip netns exec tav-rcv kill -INT "$TCPDUMP_PID" 2>/dev/null || true
-    wait "$TCPDUMP_PID" 2>/dev/null || true
-    TCPDUMP_PID=""
+if [[ -n "$TCPDUMP_SND_PID" ]]; then
+    sudo -n ip netns exec tav-snd kill -INT "$TCPDUMP_SND_PID" 2>/dev/null || true
+    wait "$TCPDUMP_SND_PID" 2>/dev/null || true
+    TCPDUMP_SND_PID=""
+fi
+if [[ -n "$TCPDUMP_RCV_PID" ]]; then
+    sudo -n ip netns exec tav-rcv kill -INT "$TCPDUMP_RCV_PID" 2>/dev/null || true
+    wait "$TCPDUMP_RCV_PID" 2>/dev/null || true
+    TCPDUMP_RCV_PID=""
 fi
 kill "$RX_PID" 2>/dev/null || true
 wait "$RX_PID" 2>/dev/null || true

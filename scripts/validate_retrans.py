@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare pcap TCP retransmissions against CSV retrans/cwnd-drop events."""
+"""Compare sender-side & receiver-side pcap retransmissions against CSV events."""
 
 import argparse
 import csv
@@ -42,7 +42,6 @@ def parse_csv_events(csv_path):
             total_retrans = retrans
 
             if prev_retrans is not None and retrans > prev_retrans:
-                # Record one timestamp per retrans increment (weighted by delta).
                 for _ in range(retrans - prev_retrans):
                     retrans_times.append(t_s)
             if prev_cwnd is not None and cwnd < prev_cwnd:
@@ -54,9 +53,18 @@ def parse_csv_events(csv_path):
     return max_t, retrans_times, drop_times, total_retrans
 
 
+def bin_counts(times, nbins, bin_s):
+    bins = [0] * nbins
+    for t in times:
+        b = min(nbins - 1, max(0, int(t / bin_s)))
+        bins[b] += 1
+    return bins
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Validate pcap vs CSV retransmissions")
-    parser.add_argument("--pcap", required=True, help="Input pcap path")
+    parser = argparse.ArgumentParser(description="Validate dual-veth pcaps vs CSV")
+    parser.add_argument("--snd-pcap", required=True, help="Sender-side pcap (veth-snd)")
+    parser.add_argument("--rcv-pcap", required=True, help="Receiver-side pcap (veth-rcv)")
     parser.add_argument("--csv", required=True, help="Input flow CSV path")
     parser.add_argument("--out", default="results/validation.md",
                         help="Output markdown summary")
@@ -64,69 +72,70 @@ def main():
                         help="Interval bin width in seconds (default: 3.0)")
     args = parser.parse_args()
 
-    if not os.path.exists(args.pcap):
-        raise SystemExit(f"Pcap not found: {args.pcap}")
-    if not os.path.exists(args.csv):
-        raise SystemExit(f"CSV not found: {args.csv}")
+    for p in (args.snd_pcap, args.rcv_pcap, args.csv):
+        if not os.path.exists(p):
+            raise SystemExit(f"File not found: {p}")
     if not shutil.which("tshark"):
         raise SystemExit("tshark is required for pcap retransmission analysis")
 
-    pcap_times = parse_pcap_retrans_tshark(args.pcap)
+    snd_times = parse_pcap_retrans_tshark(args.snd_pcap)
+    rcv_times = parse_pcap_retrans_tshark(args.rcv_pcap)
     dur_s, csv_retrans_times, csv_drop_times, csv_total = parse_csv_events(args.csv)
 
     nbins = max(1, int(math.ceil(dur_s / args.bin_s)))
-    pcap_bins = [0] * nbins
-    csv_bins = [0] * nbins
-    drop_bins = [0] * nbins
+    snd_bins = bin_counts(snd_times, nbins, args.bin_s)
+    rcv_bins = bin_counts(rcv_times, nbins, args.bin_s)
+    csv_bins = bin_counts(csv_retrans_times, nbins, args.bin_s)
+    drop_bins = bin_counts(csv_drop_times, nbins, args.bin_s)
 
-    for t in pcap_times:
-        b = min(nbins - 1, max(0, int(t / args.bin_s)))
-        pcap_bins[b] += 1
-    for t in csv_retrans_times:
-        b = min(nbins - 1, max(0, int(t / args.bin_s)))
-        csv_bins[b] += 1
-    for t in csv_drop_times:
-        b = min(nbins - 1, max(0, int(t / args.bin_s)))
-        drop_bins[b] += 1
+    diff_snd = len(snd_times) - csv_total
+    diff_rcv = len(rcv_times) - csv_total
 
     lines = [
         "# Pcap vs. CSV Retransmission Validation",
         "",
-        f"- **Pcap:** `{args.pcap}`",
+        f"- **Sender-side Pcap (`veth-snd`):** `{args.snd_pcap}`",
+        f"- **Receiver-side Pcap (`veth-rcv`):** `{args.rcv_pcap}`",
         f"- **CSV:** `{args.csv}`",
-        f"- **Pcap retransmissions (`tshark`):** {len(pcap_times)}",
+        f"- **Sender-side Pcap retransmissions (`tshark`):** {len(snd_times)}",
+        f"- **Receiver-side Pcap retransmissions (`tshark`):** {len(rcv_times)}",
         f"- **CSV `tcpi_total_retrans`:** {csv_total}",
         f"- **CSV `cwnd` drop events:** {len(csv_drop_times)}",
         "",
-        "## Per-Interval Comparison",
+        "## Per-Interval Comparison (3 s bins)",
         "",
-        "| Interval (s) | Pcap Retrans (`tshark`) | CSV `retrans` Delta | CSV `cwnd` Drops |",
-        "| --- | ---: | ---: | ---: |",
+        "| Interval (s) | Sender Pcap (`veth-snd`) | Receiver Pcap (`veth-rcv`) | CSV `retrans` Delta | CSV `cwnd` Drops |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
 
     for b in range(nbins):
         lo = b * args.bin_s
         hi = (b + 1) * args.bin_s
         lines.append(
-            f"| {lo:.1f}–{hi:.1f} | {pcap_bins[b]} | {csv_bins[b]} | {drop_bins[b]} |"
+            f"| {lo:.1f}–{hi:.1f} | {snd_bins[b]} | {rcv_bins[b]} | {csv_bins[b]} | {drop_bins[b]} |"
         )
 
-    diff = abs(len(pcap_times) - csv_total)
     lines.extend([
         "",
         "## Assessment",
         "",
         (
-            f"Total pcap retransmissions detected by `tshark` on `veth-rcv` ({len(pcap_times)}) "
-            f"are lower than the sender's kernel `TCP_INFO` `tcpi_total_retrans` ({csv_total}) "
-            f"(difference: {diff} segments; `cwnd` drops: {len(csv_drop_times)}). "
-            "This discrepancy is expected because `tcpdump` captures on `veth-rcv` *after* "
-            "`netem` has already dropped packets on `veth-snd` egress: when the original "
-            "segment is dropped before reaching `veth-rcv`, the receiver-side capture sees "
-            "the sender's retransmission as the first arrival of that sequence number rather "
-            "than a duplicate. Thus, `tshark` on `veth-rcv` undercounts sender-side "
-            "retransmissions, while `tcpi_total_retrans` tracks all segments retransmitted "
-            "by the sender (53 retransmissions vs. 50 `cwnd` drop events)."
+            f"On `veth-snd` (sender side, before `netem` drops), `tshark` detected "
+            f"{len(snd_times)} retransmission(s), compared to {csv_total} reported by "
+            f"kernel `TCP_INFO` `tcpi_total_retrans` (difference: {diff_snd:+d} segment(s)) "
+            f"and {len(csv_drop_times)} `cwnd` drop event(s). "
+            f"On `veth-rcv` (receiver side, after `netem` drops), `tshark` detected "
+            f"{len(rcv_times)} retransmission(s) (difference vs. `tcpi_total_retrans`: "
+            f"{diff_rcv:+d} segment(s))."
+        ),
+        "",
+        (
+            "Hypothesis for any remaining gap between `veth-snd` `tshark` and "
+            "`tcpi_total_retrans`: `tshark` classifies retransmissions by sequence "
+            "numbers seen on the wire (including TSO/GSO-segmented frames or spurious "
+            "retransmissions), whereas `tcpi_total_retrans` counts kernel-level "
+            "retransmitted segments; `veth-rcv` sees fewer retransmissions when the "
+            "original segment was dropped by `netem` before reaching `veth-rcv`."
         ),
         "",
     ])
