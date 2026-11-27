@@ -33,16 +33,43 @@ def jain_index(vals):
     return (s * s) / (n * s2)
 
 
+def upsert_fairness_csv(csv_path, scenario, flows_n, per_flow_str, j_idx):
+    header = ["scenario", "flows", "per_flow_mean_cwnd", "jain_index"]
+    rows = []
+    if os.path.exists(csv_path):
+        with open(csv_path, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("scenario") != scenario:
+                    rows.append(row)
+    rows.append({
+        "scenario": scenario,
+        "flows": str(flows_n),
+        "per_flow_mean_cwnd": per_flow_str,
+        "jain_index": f"{j_idx:.4f}",
+    })
+    os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
+    with open(csv_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Plot multi-flow cwnd & Jain fairness")
     parser.add_argument("csvs", nargs="+", help="Input CSV files (one per flow)")
     parser.add_argument("--out", required=True, help="Output PNG path")
     parser.add_argument("--title", default="Competing TCP Flows & Fairness")
+    parser.add_argument("--fairness-csv", help="Optional path to record Jain's index")
+    parser.add_argument("--scenario", help="Scenario name for fairness CSV")
     args = parser.parse_args()
 
     flows = [load_flow(p) for p in args.csvs]
     if not flows:
         raise SystemExit("No flow CSVs provided")
+
+    per_flow_means = [
+        sum(cwnd) / len(cwnd) if cwnd else 0.0 for _, _, cwnd in flows
+    ]
 
     # Bin cwnd onto 100 ms buckets to compute Jain's fairness index over time.
     max_t = max(max(t) for _, t, _ in flows if t)
@@ -62,6 +89,13 @@ def main():
             jain_v.append(jain_index(means))
 
     overall_jain = sum(jain_v) / len(jain_v) if jain_v else 0.0
+
+    if args.fairness_csv:
+        sc_name = args.scenario or os.path.splitext(os.path.basename(args.out))[0]
+        per_flow_str = ";".join(f"{m:.2f}" for m in per_flow_means)
+        upsert_fairness_csv(
+            args.fairness_csv, sc_name, len(flows), per_flow_str, overall_jain
+        )
 
     fig, (ax1, ax2) = plt.subplots(
         2, 1, figsize=(10, 6.5), sharex=True,
@@ -90,7 +124,7 @@ def main():
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     fig.savefig(args.out, dpi=150)
     plt.close(fig)
-    print(f"Saved {args.out} (Jain={overall_jain:.3f})")
+    print(f"Saved {args.out} (Jain={overall_jain:.4f})")
 
 
 if __name__ == "__main__":
