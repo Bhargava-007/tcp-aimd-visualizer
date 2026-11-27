@@ -1,5 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include "logger.h"
+#include "tcp_info.h"
 #include "util.h"
 
 #include <stdint.h>
@@ -9,10 +11,12 @@
 #include <unistd.h>
 
 #define SEND_BUF_SIZE (64 * 1024)
+#define DEFAULT_SAMPLE_MS 20U
 
 static void print_usage(const char *prog) {
     fprintf(stderr,
-            "Usage: %s <host> <port> <bytes> [--cc reno|cubic] [--flow-id N]\n",
+            "Usage: %s <host> <port> <bytes> [--cc reno|cubic] "
+            "[--flow-id N] [--log <path>] [--sample-ms N]\n",
             prog);
 }
 
@@ -29,6 +33,8 @@ int main(int argc, char *argv[]) {
 
     const char *cc_algo = NULL;
     uint64_t flow_id = 1;
+    const char *log_path = NULL;
+    uint32_t sample_ms = DEFAULT_SAMPLE_MS;
 
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "--cc") == 0) {
@@ -49,6 +55,19 @@ int main(int argc, char *argv[]) {
                 return EXIT_FAILURE;
             }
             flow_id = parse_uint64_range(argv[++i], 0, UINT32_MAX, "flow-id");
+        } else if (strcmp(argv[i], "--log") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return EXIT_FAILURE;
+            }
+            log_path = argv[++i];
+        } else if (strcmp(argv[i], "--sample-ms") == 0) {
+            if (i + 1 >= argc) {
+                print_usage(argv[0]);
+                return EXIT_FAILURE;
+            }
+            sample_ms = (uint32_t)parse_uint64_range(argv[++i], 1, 60000,
+                                                     "sample-ms");
         } else {
             fprintf(stderr, "Unknown argument: '%s'\n", argv[i]);
             print_usage(argv[0]);
@@ -57,6 +76,13 @@ int main(int argc, char *argv[]) {
     }
 
     int fd = net_connect_tcp(host, port, cc_algo);
+
+    struct tcp_sampler sampler;
+    if (log_path != NULL) {
+        logger_open(log_path);
+        tcp_info_log_once(fd, (uint32_t)flow_id, "start");
+        tcp_sampler_start(&sampler, fd, (uint32_t)flow_id, sample_ms);
+    }
 
     uint8_t *buf = malloc(SEND_BUF_SIZE);
     if (buf == NULL) {
@@ -73,6 +99,13 @@ int main(int argc, char *argv[]) {
     }
 
     free(buf);
+
+    if (log_path != NULL) {
+        tcp_sampler_stop(&sampler);
+        tcp_info_log_once(fd, (uint32_t)flow_id, "end");
+        logger_close();
+    }
+
     if (close(fd) < 0) {
         die_errno("close");
     }
