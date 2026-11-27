@@ -314,6 +314,8 @@ int main(int argc, char *argv[]) {
             struct seg_meta *m = &ring[base_seq % SIM_RING_SIZE];
             m->retransmitted = 1;
             send_segment(fd, base_seq, flow_id, SIM_MSS);
+            /* Reset next_seq to base_seq + 1 on RTO so cwnd=1 is not blocked by old in-flight seqs. */
+            next_seq = base_seq + 1;
             rto_start_ts = now;
             if (log_path != NULL) {
                 log_aimd(flow_id, &st, srtt_ms, retrans_total, "timeout");
