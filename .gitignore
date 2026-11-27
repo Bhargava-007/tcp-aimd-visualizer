@@ -1,0 +1,20 @@
+# Local devlogs & notes (never tracked)
+.devlog/
+*.devlog.md
+NOTES.md
+TODO.local.md
+AGENT*.md
+.env
+
+# Build artifacts
+build/
+*.o
+*.out
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Temporary experiment outputs (keep results/raw/*.csv and results/figures/ trackable)
+results/raw/*.tmp
