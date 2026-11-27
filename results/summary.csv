@@ -36,3 +36,5 @@ sim_baseline,50,0,10,1,reno,sim,15,9.016,0,ok
 sim_loss1,50,1,10,1,reno,sim,15,1.901,38,ok
 sim_loss5,50,5,10,1,reno,sim,15,0.750,50,ok
 baseline_cubic,50,0,10,1,cubic,real,15,9.540,0,ok
+cmp_reno_loss1,50,1,10,1,reno,real,30,4.176,104,ok
+cmp_cubic_loss1,50,1,10,1,cubic,real,30,3.620,115,ok

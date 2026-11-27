@@ -50,11 +50,11 @@ python3 viz/plot_flows.py \
 
 # Comparisons: Reno vs Cubic, Real vs Sim
 python3 viz/plot_compare.py \
-    --left results/raw/m_d50_l0_bw10_f1_reno_flow1.csv \
-    --left-label "TCP Reno" \
-    --right results/raw/baseline_cubic_flow1.csv \
-    --right-label "TCP Cubic" \
-    --title "Reno vs. Cubic (50 ms RTT, 0% Loss, 10 Mbit/s)" \
+    --left results/raw/cmp_reno_loss1_flow1.csv \
+    --left-label "TCP Reno (30 s, 1% Loss)" \
+    --right results/raw/cmp_cubic_loss1_flow1.csv \
+    --right-label "TCP Cubic (30 s, 1% Loss)" \
+    --title "Reno vs. Cubic (50 ms RTT, 1% Loss, 10 Mbit/s)" \
     --out results/figures/compare_reno_vs_cubic.png
 
 python3 viz/plot_compare.py \
